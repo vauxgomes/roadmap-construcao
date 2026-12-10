@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roadmap da obra: do terreno ao Habite-se</title>
+<script>
+  // Tema branco é o padrão; o escuro só entra se a pessoa escolher. Roda antes da pintura para não piscar.
+  try { if (localStorage.getItem('roadmap-construcao-tema') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch {}
+</script>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>
+  const cssVar = n => `var(--${n})`;
+  tailwind.config = { theme: { extend: {
+    colors: Object.fromEntries(['bg','surface','sunken','ink','muted','line','accent','onaccent','wip','wipbg','done','donebg','alert','alertbg'].map(n => [n, cssVar(n)])),
+    fontFamily: { sans: ['"Avenir Next"', 'Avenir', '"Segoe UI Variable"', '"Segoe UI"', 'Roboto', 'system-ui', 'sans-serif'] }
+  } } };
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg:#ffffff; --surface:#ffffff; --sunken:#f3f6f6; --ink:#14262c; --muted:#52666c; --line:#cfd9d8;
+    --accent:#0d5a6d; --onaccent:#ffffff;
+    --wip:#9a4a06; --wipbg:#fdebd6; --done:#1b6840; --donebg:#dcf1e4; --alert:#9f2424; --alertbg:#fdeaea;
+  }
+  [data-theme=dark] {
+    color-scheme: dark;
+    --bg:#0e181b; --surface:#162428; --sunken:#1c2c31; --ink:#e5eeee; --muted:#9db1b5; --line:#2d4046;
+    --accent:#6cc7da; --onaccent:#08242c;
+    --wip:#f3b06a; --wipbg:#3b2815; --done:#7fd3a2; --donebg:#17352a; --alert:#f5a3a3; --alertbg:#3c1f21;
+  }
+  body { background:var(--bg); color:var(--ink); font-weight:500; }
+  html:has(dialog[open]) { overflow:hidden; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  h1,h2,h3 { text-wrap:balance; }
+  svg.i { width:1em; height:1em; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  dialog { color:var(--ink); }
+  dialog::backdrop { background:rgb(6 18 22 / .55); }
+  #drawer { margin:0 0 0 auto; height:100dvh; max-height:none; width:min(100vw, 38rem); max-width:none; }
+  #drawer[open] { animation:slide .22s ease-out; }
+  @keyframes slide { from { transform:translateX(3rem); opacity:0; } }
+  .chev { transition:transform .18s; }
+  [aria-expanded=true] .chev { transform:rotate(90deg); }
+  input[type=checkbox] { accent-color:var(--accent); }
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body class="font-sans antialiased">
+<noscript>Esta página precisa de JavaScript para funcionar.</noscript>
+
+<header class="mx-auto max-w-5xl px-4 pt-8 sm:px-6 sm:pt-12">
+  <div class="grid gap-6 md:grid-cols-[1fr_20rem] md:items-end">
+    <div>
+      <h1 class="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">Do terreno ao Habite-se</h1>
+      <p class="mt-2 max-w-xl text-muted">Compra do lote de 20×20 m, desmembramento, projetos, financiamento e construção. Cada etapa diz o que validar e onde resolver.</p>
+    </div>
+    <div id="next"></div>
+  </div>
+
+  <section aria-label="Progresso geral" class="mt-8 rounded-xl border border-line bg-surface p-4 sm:p-6">
+    <div id="metrics" class="grid gap-5 sm:grid-cols-2 sm:gap-8"></div>
+    <nav id="ruler" aria-label="Etapas" class="mt-6 grid grid-cols-7 gap-1 sm:flex sm:gap-3"></nav>
+  </section>
+</header>
+
+<div class="z-10 mt-4 sm:sticky sm:top-0 bg-bg">
+  <div class="mx-auto max-w-5xl px-4 py-3 sm:px-6">
+    <div class="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_auto_auto]">
+      <label class="relative col-span-2 sm:col-span-1">
+        <span class="sr-only">Buscar por etapa, documento ou órgão</span>
+        <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span>
+        <input id="q" type="search" placeholder="Buscar etapa ou órgão: Prefeitura, Cartório, Receita…" class="h-11 w-full rounded-lg border border-line bg-surface pl-9 pr-3 placeholder:text-muted">
+      </label>
+      <select id="fPhase" aria-label="Filtrar por Grande Parte" class="h-11 min-w-0 rounded-lg border border-line bg-surface px-3 sm:w-48"></select>
+      <select id="fStatus" aria-label="Filtrar por status" class="h-11 min-w-0 rounded-lg border border-line bg-surface px-3 sm:w-48">
+        <option value="">Status: Todas</option>
+        <option value="pendente">Pendentes</option>
+        <option value="andamento">Em Andamento</option>
+        <option value="concluida">Concluídas</option>
+        <option value="checklist">Com Pendências no Checklist</option>
+      </select>
+    </div>
+    <div class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+      <p id="count" class="mr-auto text-muted" aria-live="polite"></p>
+      <button id="toggleAll" class="py-1.5 font-semibold text-accent hover:underline"></button>
+      <button id="btnTheme" class="py-1.5 font-semibold text-accent hover:underline"></button>
+      <button id="btnExport" class="py-1.5 font-semibold text-accent hover:underline">Exportar relatório</button>
+      <button id="btnReset" class="py-1.5 font-semibold text-alert hover:underline">Resetar dados</button>
+    </div>
+  </div>
+</div>
+
+<main id="timeline" class="mx-auto max-w-5xl px-4 pb-20 pt-2 sm:px-6"></main>
+
+<dialog id="drawer" aria-labelledby="dTitle" class="bg-surface p-0"></dialog>
+
+<dialog id="exportDlg" aria-labelledby="eTitle" class="m-auto w-[min(92vw,44rem)] rounded-xl bg-surface p-5 sm:p-6">
+  <h2 id="eTitle" class="text-xl font-bold">Exportar relatório</h2>
+  <div class="mt-3 flex gap-5">
+    <label class="flex items-center gap-2 py-1"><input type="radio" name="fmt" value="md" checked class="h-4 w-4"> Markdown</label>
+    <label class="flex items-center gap-2 py-1"><input type="radio" name="fmt" value="txt" class="h-4 w-4"> Texto</label>
+  </div>
+  <textarea id="eText" readonly aria-label="Prévia do relatório" class="mt-3 h-[45vh] w-full resize-none rounded-lg border border-line bg-sunken p-3 font-mono text-xs leading-relaxed"></textarea>
+  <div class="mt-4 flex flex-wrap justify-end gap-2">
+    <button data-close class="h-11 rounded-lg px-4 font-semibold text-muted hover:text-ink">Fechar</button>
+    <button id="eCopy" class="h-11 rounded-lg border border-line px-4 font-semibold hover:bg-sunken">Copiar</button>
+    <button id="eSave" class="h-11 rounded-lg bg-accent px-4 font-semibold text-onaccent hover:opacity-90">Baixar arquivo</button>
+  </div>
+</dialog>
+
+<dialog id="resetDlg" aria-labelledby="rTitle" class="m-auto w-[min(92vw,28rem)] rounded-xl bg-surface p-5 sm:p-6">
+  <h2 id="rTitle" class="text-xl font-bold">Apagar todo o progresso?</h2>
+  <p class="mt-2 text-muted">Status, itens marcados e anotações das 14 etapas serão apagados deste navegador. Não dá para desfazer. Se quiser guardar uma cópia, exporte o relatório antes.</p>
+  <div class="mt-5 flex justify-end gap-2">
+    <button data-close class="h-11 rounded-lg border border-line px-4 font-semibold hover:bg-sunken">Cancelar</button>
+    <button id="rOk" class="h-11 rounded-lg bg-alert px-4 font-semibold text-surface hover:opacity-90">Apagar tudo</button>
+  </div>
+</dialog>
+
+<div id="toast" role="status" popover="manual" class="inset-auto bottom-6 left-1/2 m-0 w-max max-w-[90vw] -translate-x-1/2 rounded-lg bg-ink px-4 py-3 text-sm font-semibold text-bg"></div>
+
+<script>
+const DATA = [
+ {
+  "id": 1,
+  "title": "Aquisição e Segurança Jurídica do Terreno (20x20m)",
+  "short": "Aquisição do terreno",
+  "steps": [
+   {
+    "id": "1.1",
+    "title": "Due Diligence Imobiliária e Análise de Matrícula",
+    "items": [
+     {
+      "doc": "Certidão de Matrícula atualizada (validade 30 dias) e Certidão de Ônus Reais / Ações Reipersecutórias",
+      "where": "Cartório de Registro de Imóveis (CRI) da circunscrição do imóvel ou online pelo portal Registradores / ONR (`registradores.onr.org.br`).",
+      "tags": [
+       {
+        "kind": "cartorio",
+        "label": "CRI"
+       },
+       {
+        "kind": "cartorio",
+        "label": "ONR (online)"
+       }
+      ]
+     },
+     {
+      "doc": "Certidão Negativa de Débitos Municipais (IPTU)",
+      "where": "Site da Prefeitura Municipal (Secretaria da Fazenda/Finanças) usando a inscrição imobiliária do lote.",
+      "tags": [
+       {
+        "kind": "prefeitura",
+        "label": "Prefeitura"
+       }
+      ]
+     },
+     {
+      "doc": "Certidões Negativas dos Vendedores (Cível, Trabalhista e Receita Federal)",
+      "where": "Sites do Tribunal de Justiça (TJ estadual), Tribunal Superior do Trabalho (`tst.jus.br` - CNDT) e Receita Federal (`gov.br`).",
+      "tags": [
+       {
+        "kind": "juridico",
+        "label": "TJ / TST"
+       },
+       {
+        "kind": "receita",
+        "label": "Receita Federal"
+       }
+      ]
+     }
+    ],
+    "desc": "Levantamento da situação jurídica do terreno e dos vendedores antes de assinar qualquer compromisso definitivo ou pagar valores altos."
+   },
+   {
+    "id": "1.2",
+    "title": "Contrato de Compra e Venda, Escritura e Registro",
+    "items": [
+     {
+      "doc": "Contrato de Compra e Venda assinado (com cláusulas de metragem, confrontações e desmembramento)",
+      "where": "Advogado imobiliário ou corretor/imobiliária responsável (assinatura digital via Gov.br ou reconhecimento de firma em Cartório de Notas).",
+      "tags": [
+       {
+        "kind": "juridico",
+        "label": "Advogado / Imobiliária"
+       },
+       {
+        "kind": "cartorio",
+        "label": "Cartório de Notas"
+       }
+      ]
+     },
+     {
+      "doc": "Guia de ITBI (Imposto de Transmissão de Bens Imóveis) emitida e paga",
+      "where": "Portal da Prefeitura Municipal (Secretaria da Fazenda) e rede bancária.",
+      "tags": [
+       {
+        "kind": "prefeitura",
+        "label": "Prefeitura"
+       },
+       {
+        "kind": "banco",
+        "label": "Banco"
+       }
+      ]
+     },
+     {
+      "doc": "Escritura Pública de Compra e Venda lavrada",
+      "where": "Tabelionato de Notas (Cartório de Notas) de sua escolha.",
+      "tags": [
+       {
+        "kind": "cartorio",
+        "label": "Cartório de Notas"
+       }
+      ]
+     },
+     {
+      "doc": "Registro da Escritura na Matrícula Mãe (20x20m)",
+      "where": "Cartório de Registro de Imóveis (CRI) competente (apresentar escritura + guia do ITBI paga).",
+      "tags": [
+       {
+        "kind": "cartorio",
+        "label": "CRI"
+       }
+      ]
+     }
+    ],
+    "desc": "Formalização da compra, pagamento dos impostos de transmissão e transferência efetiva da propriedade do terreno integral (20x20m = 400 m²) para o seu nome."
+   }
+  ]
+ },
+ {
+  "id": 2,
+  "title": "Estudo de Viabilidade e Definição da Divisão (Flexibilidade de Projeto)",
+  "short": "Viabilidade e divisão",
+  "steps": [
+   {
+    "id": "2.1",
+    "title": "Levantamento Topográfico Planialtimétrico e Georreferenciado",
+    "items": [
+     {
+      "doc": "Planta Topográfica Planialtimétrica em CAD/PDF + Arquivo DWG",
+      "where": "Engenheiro Agrimensor, Topógrafo ou Engenheiro Civil habilitado (visita técnica ao terreno).",
+      "tags": [
+       {
+        "kind": "tecnico",
+        "label": "Topógrafo / Engenheiro"
+       }
+      ]
+     },
+     {
+      "doc": "ART ou TRT do levantamento topográfico quitada e assinada",
+      "where": "Portal do CREA (para engenheiros) ou CFT (para técnicos industriais), emitida pelo próprio profissional contratado.",
+      "tags": [
+       {
+        "kind": "conselho",
+        "label": "CREA / CFT"
+       }
+      ]
+     }
+    ],
+    "desc": "Medição técnica precisa no local para conferir se as medidas reais (20x20m) batem com a matrícula e mapear desníveis e norte solar."
+   },
+   {
+    "id": "2.2",
+    "title": "Consulta de Viabilidade Urbanística (Prefeitura / Plano Diretor)",
+    "items": [
+     {
+      "doc": "Certidão de Uso e Ocupação do Solo / Consulta Prévia de Viabilidade",
+      "where": "Secretaria de Urbanismo / Planejamento da Prefeitura Municipal (presencial ou protocolo digital da Prefeitura).",
+      "tags": [
+       {
+        "kind": "prefeitura",
+        "label": "Prefeitura"
+       }
+      ]
+     },
+     {
+      "doc": "Plano Diretor e Código de Obras do Município (tabela de parâmetros da zona)",
+      "where": "Portal da Legislação Municipal / Site da Prefeitura ou consulta com Arquiteto/Engenheiro local.",
+      "tags": [
+       {
+        "kind": "prefeitura",
+        "label": "Prefeitura"
+       },
+       {
+        "kind": "tecnico",
+        "label": "Arquiteto / Engenheiro"
+       }
+      ]
+     }
+    ],
+    "desc": "Verificação das regras legais da zona do terreno: lote mínimo, frente (testada) mínima, recuos obrigatórios, Taxa de Ocupação (TO) e Permeabilidade."
+   },
+   {
+    "id": "2.3",
+    "title": "Estudo de Massa e Simulação de Divisão do Lote",
+    "items": [
+     {
+      "doc": "Estudo de Massa / Implantação testado com os recuos obrigatórios",
+      "where": "Escritório de Arquitetura ou Engenheiro Civil contratado para o projeto.",
+      "tags": [
+       {
+        "kind": "tecnico",
+        "label": "Arquiteto / Engenheiro"
+       }
+      ]
+     },
+     {
+      "doc": "Definição formal das medidas exatas dos dois novos lotes (ex.: 10x20m + 10x20m)",
+      "where": "Alinhamento entre você (proprietário) e o Arquiteto/Engenheiro antes de protocolar qualquer projeto legal.",
+      "tags": [
+       {
+        "kind": "pessoa",
+        "label": "Você"
+       },
+       {
+        "kind": "tecnico",
+        "label": "Arquiteto / Engenheiro"
+       }
+      ]
+     }
+    ],
+    "desc": "Testes de implantação comparando cenários (ex.: 10x20m + 10x20m simétrico vs. divisões assimétricas como 12x20m + 8x20m) para definir o melhor aproveitamento da casa."
+   }
+  ]
+ },
+ {
+  "id": 3,
+  "title": "Anteprojeto Arquitetônico e Desmembramento Oficial (Fluxo Paralelo)",
+  "short": "Anteprojeto e desmembramento",
+  "steps": [
+   {
+    "id": "3.1",
+    "title": "Estudo Preliminar e Anteprojeto Arquitetônico",
+    "items": [
+     {
+      "doc": "Plantas Baixas, Cortes e Fachadas aprovados por você",
+      "where": "Arquiteto ou Engenheiro Civil autor do projeto arquitetônico.",
+      "tags": [
+       {
+        "kind": "tecnico",
+        "label": "Arquiteto / Engenheiro"
+       }
+      ]
+     },
+     {
+      "doc": "Quadro de Áreas conferido (Taxa de Ocupação, Coeficiente e Área Permeável)",
+      "where": "Arquiteto ou Engenheiro Civil (conferência cruzada com a Consulta de Viabilidade da Prefeitura).",
+      "tags": [
+       {
+        "kind": "tecnico",
+        "label": "Arquiteto / Engenheiro"
+       },
+       {
+        "kind": "prefeitura",
+        "label": "Prefeitura"
+       }
+      ]
+     }
+    ],
+    "desc": "Desenvolvimento das plantas baixas, cortes, fachadas, distribuição dos ambientes e insolação já encaixados no perímetro da fração escolhida."
+   },
+   {
+    "id": "3.2",
+    "title": "Projeto de Desmembramento (Prefeitura e Cartório)",
+    "items": [
+     {
+      "doc": "Planta de Desmembramento (Situação Atual e Proposta) + Memorial Descritivo + ART/RRT",
+      "where": "Engenheiro Civil, Arquiteto ou Topógrafo habilitado (com registro no CREA ou CAU).",
+      "tags": [
+       {
+        "kind": "tecnico",
+        "label": "Engenheiro / Arquiteto / Topógrafo"
+       },
+       {
+        "kind": "conselho",
+        "label": "CREA / CAU"
+       }
+      ]
+     },
+     {
+      "doc": "Certidão / Decreto de Aprovação do Desmembramento",
+      "where": "Secretaria de Urbanismo / Aprovação de Projetos da Prefeitura Municipal (protocolar planta, memorial, ART/RRT, matrícula e certidão negativa de IPTU).",
+      "tags": [
+       {
+        "kind": "prefeitura",
+        "label": "Prefeitura"
+       }
+      ]
+     },
+     {
+      "doc": "Abertura das duas novas Matrículas Individualizadas e novas inscrições de IPTU",
+      "where": "Cartório de Registro de Imóveis (CRI) para averbar o desmembramento e abrir as matrículas filhas; depois, Cadastro Imobiliário da Prefeitura para desmembrar o IPTU.",
+      "tags": [
+       {
+        "kind": "cartorio",
+        "label": "CRI"
+       },
+       {
+        "kind": "prefeitura",
+        "label": "Prefeitura"
+       }
+      ]
+     }
+    ],
+    "desc": "Tramitação oficial para dividir a matrícula mãe de 400 m² em duas matrículas independentes (ex.: 200 m² cada)."
+   }
+  ]
+ },
+ {
+  "id": 4,
+  "title": "Projetos Legais, Complementares e Orçamento Executivo",
+  "short": "Projetos e orçamento",
+  "steps": [
+   {
+    "id": "4.1",
+    "title": "Projeto Legal e Emissão do Alvará de Construção",
+    "items": [
+     {
+      "doc": "Projeto Legal carimbado/aprovado + RRT/ART de Projeto Arquitetônico",
+      "where": "Secretaria de Obras/Urbanismo da Prefeitura Municipal (via sistema de aprovação digital ou protocolo presencial, usando a nova matrícula do lote).",
+      "tags": [
+       {
+        "kind": "prefeitura",
+        "label": "Prefeitura"
+       }
+      ]
+     },
+     {
+      "doc": "Alvará de Construção emitido e taxas de licença pagas",
+      "where": "Prefeitura Municipal (guia de DAM/taxas paga na rede bancária).",
+      "tags": [
+       {
+        "kind": "prefeitura",
+        "label": "Prefeitura"
+       },
+       {
+        "kind": "banco",
+        "label": "Banco"
+       }
+      ]
+     }
+    ],
+    "desc": "Aprovação do projeto da casa na Prefeitura já vinculado à nova matrícula do lote desmembrado."
+   },
+   {
+    "id": "4.2",
+    "title": "Sondagem de Solo (SPT) e Projetos Complementares Executivos",
+    "items": [
+     {
+      "doc": "Relatório de Sondagem à Percussão (SPT) com ART",
+      "where": "Empresa especializada em Geotecnia/Sondagem de Solos (furos executados no lote).",
+      "tags": [
+       {
+        "kind": "tecnico",
+        "label": "Empresa de sondagem"
+       }
+      ]
+     },
+     {
+      "doc": "Projetos Executivos Estrutural, Elétrico e Hidrossanitário compatibilizados + ARTs/RRTs",
+      "where": "Engenheiros Calculista/Estrutural e de Instalações (ou escritório multidisciplinar de engenharia).",
+      "tags": [
+       {
+        "kind": "tecnico",
+        "label": "Engenheiros de projeto"
+       }
+      ]
+     }
+    ],
+    "desc": "Investigação do solo e desenvolvimento dos projetos técnicos detalhados para execução sem improvisos na obra."
+   },
+   {
+    "id": "4.3",
+    "title": "Orçamento Executivo e Cronograma Físico-Financeiro",
+    "items": [
+     {
+      "doc": "Planilha Orçamentária Analítica e Quantitativo de Materiais",
+      "where": "Engenheiro Orçamentista, Arquiteto ou Construtora responsável.",
+      "tags": [
+       {
+        "kind": "tecnico",
+        "label": "Orçamentista / Arquiteto / Construtora"
+       }
+      ]
+     },
+     {
+      "doc": "Cronograma Físico-Financeiro (ou PCI padrão do banco, se financiado)",
+      "where": "Responsável técnico pela obra (usando o modelo oficial da instituição financeira, caso haja financiamento).",
+      "tags": [
+       {
+        "kind": "tecnico",
+        "label": "Responsável técnico"
+       },
+       {
+        "kind": "banco",
+        "label": "Banco"
+       }
+      ]
+     }
+    ],
+    "desc": "Levantamento quantitativo de materiais, cotação de mão de obra e planejamento financeiro mês a mês da obra."
+   }
+  ]
+ },
+ {
+  "id": 5,
+  "title": "Financiamento e Mobilização de Obra",
+  "short": "Financiamento e mobilização",
+  "steps": [
+   {
+    "id": "5.1",
+    "title": "Aprovação de Crédito / Financiamento (Construção)",
+    "items": [
+     {
+      "doc": "Laudo de Avaliação de Engenharia e Jurídica aprovado pelo Banco",
+      "where": "Agência bancária / Correspondente bancário (entregar matrícula nova do lote, projeto aprovado, alvará, ART/RRT e PCI).",
+      "tags": [
+       {
+        "kind": "banco",
+        "label": "Banco"
+       }
+      ]
+     },
+     {
+      "doc": "Contrato de Financiamento assinado e registrado (alienação fiduciária na matrícula)",
+      "where": "Banco financiador (emissão do contrato com força de escritura pública) + Cartório de Registro de Imóveis (CRI) para registro.",
+      "tags": [
+       {
+        "kind": "banco",
+        "label": "Banco"
+       },
+       {
+        "kind": "cartorio",
+        "label": "CRI"
+       }
+      ]
+     }
+    ],
+    "desc": "Análise jurídica e de engenharia pelo banco sobre o lote desmembrado e o projeto aprovado, seguida de registro do contrato."
+   },
+   {
+    "id": "5.2",
+    "title": "Contratação de Equipe, Seguros e Canteiro de Obras",
+    "items": [
+     {
+      "doc": "Contrato de Empreitada ou Prestação de Serviços de Mão de Obra",
+      "where": "Construtora ou Empreiteiro contratado (revisado por advogado ou engenheiro gestor).",
+      "tags": [
+       {
+        "kind": "tecnico",
+        "label": "Construtora / Empreiteiro"
+       },
+       {
+        "kind": "juridico",
+        "label": "Advogado"
+       }
+      ]
+     },
+     {
+      "doc": "ART ou RRT de Execução de Obra + Placa de Obra instalada",
+      "where": "Portal do CREA ou CAU (emitida pelo engenheiro/arquiteto responsável técnico pela execução).",
+      "tags": [
+       {
+        "kind": "conselho",
+        "label": "CREA / CAU"
+       }
+      ]
+     },
+     {
+      "doc": "Abertura do CNO (Cadastro Nacional de Obras)",
+      "where": "Portal e-CAC da Receita Federal (`cav.receita.fazenda.gov.br`), vinculado ao Alvará de Construção.",
+      "tags": [
+       {
+        "kind": "receita",
+        "label": "e-CAC / Receita Federal"
+       }
+      ]
+     },
+     {
+      "doc": "Ligação Provisória de Água e Energia de Obra",
+      "where": "Concessionária local de Água/Saneamento e Concessionária de Energia Elétrica (apresentando Alvará de Construção e documento pessoal).",
+      "tags": [
+       {
+        "kind": "concessionaria",
+        "label": "Concessionárias de água e energia"
+       }
+      ]
+     }
+    ],
+    "desc": "Formalização da equipe construtora, regularização trabalhista/previdenciária inicial e instalação do canteiro."
+   }
+  ]
+ },
+ {
+  "id": 6,
+  "title": "Execução da Obra e Regularização Final",
+  "short": "Obra e regularização",
+  "steps": [
+   {
+    "id": "6.1",
+    "title": "Execução Física da Obra (Etapas Construtivas)",
+    "items": [
+     {
+      "doc": "Diário de Obra e Relatórios de Vistoria / Medição (inclusive medições do banco)",
+      "where": "Engenheiro/Arquiteto responsável técnico pela obra e engenheiro credenciado do banco (vistorias in loco).",
+      "tags": [
+       {
+        "kind": "tecnico",
+        "label": "Engenheiro / Arquiteto da obra"
+       },
+       {
+        "kind": "banco",
+        "label": "Banco"
+       }
+      ]
+     },
+     {
+      "doc": "Laudos/Testes de Estanqueidade Hidráulica e Conformidade Elétrica",
+      "where": "Equipe de instalações / Engenheiro responsável pela execução antes de fechar paredes e forros.",
+      "tags": [
+       {
+        "kind": "tecnico",
+        "label": "Engenheiro / Instalações"
+       }
+      ]
+     }
+    ],
+    "desc": "Execução das fundações, estrutura, alvenaria, cobertura, instalações, revestimentos e acabamentos em conformidade rigorosa com o projeto aprovado."
+   },
+   {
+    "id": "6.2",
+    "title": "Habite-se, CND de Obra (Sero) e Averbação na Matrícula",
+    "items": [
+     {
+      "doc": "Certidão de Habite-se (Auto de Conclusão de Obra)",
+      "where": "Secretaria de Obras/Urbanismo da Prefeitura Municipal (solicitar vistoria final após conclusão total da obra conforme projeto).",
+      "tags": [
+       {
+        "kind": "prefeitura",
+        "label": "Prefeitura"
+       }
+      ]
+     },
+     {
+      "doc": "Aferição de Obra no Sero e emissão da CND de Obra (INSS)",
+      "where": "Portal e-CAC / Sistema Sero da Receita Federal (`gov.br`), informando o CNO e o Habite-se (pode ser feito com apoio de contador).",
+      "tags": [
+       {
+        "kind": "receita",
+        "label": "e-CAC / Receita Federal"
+       }
+      ]
+     },
+     {
+      "doc": "Averbação da Construção na Matrícula do Lote",
+      "where": "Cartório de Registro de Imóveis (CRI) competente (apresentar requerimento, Habite-se e CND da Receita Federal).",
+      "tags": [
+       {
+        "kind": "cartorio",
+        "label": "CRI"
+       }
+      ]
+     }
+    ],
+    "desc": "Legalização final da casa construída perante Prefeitura, Receita Federal e Cartório de Registro de Imóveis."
+   }
+  ]
+ }
+];
+
+const STATUS = {
+  pendente:  { label: 'Pendente',     cls: 'border-line text-muted',              cell: 'var(--muted)' },
+  andamento: { label: 'Em Andamento', cls: 'border-transparent bg-wipbg text-wip',   cell: 'var(--wip)' },
+  concluida: { label: 'Concluída',    cls: 'border-transparent bg-donebg text-done', cell: 'var(--done)' },
+};
+const ICONS = {
+  prefeitura: '<path d="M3 21h18M5 21V10m4.5 11V10m5 11V10M19 21V10M2.5 10h19L12 3z"/>',
+  cartorio: '<path d="M5 21h14M6 17h12v-3a2 2 0 0 0-2-2h-2c0-2 1.5-3 1.5-5.500a3.500 3.500 0 0 0-7 0C8.500 9 10 10 10 12H8a2 2 0 0 0-2 2z"/>',
+  conselho: '<circle cx="12" cy="9" r="6"/><path d="m8.500 14-1.500 7 5-3 5 3-1.500-7"/>',
+  receita: '<path d="M5 3v18l2.500-1.500L10 21l2-1.500 2 1.500 2.500-1.500L19 21V3zM9 8h6M9 12h6"/>',
+  tecnico: '<path d="M3 17 17 3l4 4L7 21H3zM13 7l4 4M9 11l2 2"/>',
+  banco: '<rect x="2.500" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.500"/><path d="M6 12h.01M18 12h.01"/>',
+  concessionaria: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  juridico: '<path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z"/>',
+  pessoa: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.500-6 8-6s8 2 8 6"/>',
+  pin: '<path d="M12 21s7-6.500 7-12a7 7 0 0 0-14 0c0 5.500 7 12 7 12z"/><circle cx="12" cy="9" r="2.500"/>',
+  chev: '<path d="m9 5 7 7-7 7"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', check: '<path d="m4 12 5 5L20 6"/>',
+};
+const LINKS = {
+  'registradores.onr.org.br': 'https://registradores.onr.org.br',
+  'tst.jus.br': 'https://www.tst.jus.br',
+  'gov.br': 'https://www.gov.br/receitafederal',
+  'cav.receita.fazenda.gov.br': 'https://cav.receita.fazenda.gov.br',
+};
+
+/* ---------- estado ---------- */
+const KEY = 'roadmap-construcao-v1';
+const $ = id => document.getElementById(id);
+const steps = DATA.flatMap(p => p.steps.map(s => ({ ...s, phase: p })));
+const byId = Object.fromEntries(steps.map(s => [s.id, s]));
+const blank = () => ({ status: {}, checks: {}, notes: {}, open: [1] });
+let storageOk = true;
+function load() {
+  const st = blank();
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
+    for (const s of steps) {
+      if (STATUS[raw.status?.[s.id]]) st.status[s.id] = raw.status[s.id];
+      if (typeof raw.notes?.[s.id] === 'string') st.notes[s.id] = raw.notes[s.id];
+      s.items.forEach((_, i) => { if (raw.checks?.[`${s.id}-${i}`] === true) st.checks[`${s.id}-${i}`] = true; });
+      if (st.status[s.id] === 'concluida' && s.items.some((_, i) => !st.checks[`${s.id}-${i}`])) st.status[s.id] = 'andamento';
+    }
+    if (Array.isArray(raw.open)) st.open = raw.open;
+  } catch { /* dados ilegíveis ou armazenamento bloqueado: começa vazio */ }
+  return st;
+}
+let state = load();
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch { if (storageOk) toast('Este navegador bloqueou o salvamento. Exporte o relatório para não perder nada.'); storageOk = false; }
+}
+const statusOf = s => state.status[s.id] || 'pendente';
+const isChecked = (s, i) => !!state.checks[`${s.id}-${i}`];
+const missing = s => s.items.map((it, i) => ({ ...it, i })).filter(it => !isChecked(s, it.i));
+const doneCount = s => s.items.length - missing(s).length;
+
+/* ---------- utilidades ---------- */
+const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const norm = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const plain = t => t.replace(/`/g, '');
+const rich = t => esc(t).replace(/`([^`]+)`/g, (_, u) => LINKS[u]
+  ? `<a href="${LINKS[u]}" target="_blank" rel="noopener" class="font-semibold text-accent underline underline-offset-2">${u}</a>` : u);
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+const badge = st => `<span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold ${STATUS[st].cls}">${STATUS[st].label}</span>`;
+const tag = t => `<span class="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-semibold">${icon(t.kind)}${esc(t.label)}</span>`;
+let toastTimer;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  // Popover fica acima dos <dialog> modais; reabrir garante o topo da pilha.
+  if (el.showPopover) { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover(); }
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.hidePopover?.(), 4000);
+}
+
+/* ---------- filtros ---------- */
+const filter = { q: '', phase: '', status: '' };
+let closedInFilter = new Set();
+const filtering = () => !!(filter.q.trim() || filter.phase || filter.status);
+const itemText = it => norm(plain(`${it.doc} ${it.where} ${it.tags.map(t => t.label).join(' ')}`));
+const tokens = () => norm(filter.q).split(/\s+/).filter(Boolean);
+function matches(s) {
+  if (filter.phase && String(s.phase.id) !== filter.phase) return false;
+  if (filter.status === 'checklist' ? !missing(s).length : filter.status && statusOf(s) !== filter.status) return false;
+  const hay = norm(`${s.id} ${s.title} ${s.desc} ${s.phase.title} `) + s.items.map(itemText).join(' ');
+  return tokens().every(t => hay.includes(t));
+}
+const isOpen = p => filtering() ? !closedInFilter.has(p.id) : state.open.includes(p.id);
+function setOpen(p, open) {
+  if (filtering()) open ? closedInFilter.delete(p.id) : closedInFilter.add(p.id);
+  else { state.open = state.open.filter(x => x !== p.id); if (open) state.open.push(p.id); save(); }
+}
+const visiblePhases = () => DATA.filter(p => steps.some(s => s.phase === p && matches(s)));
+
+/* ---------- página ---------- */
+function bar(label, a, b, noun) {
+  return `<div><div class="flex items-baseline justify-between gap-3"><span class="font-semibold">${label}</span>
+    <span class="tabular-nums text-sm text-muted">${a} de ${b} ${noun}</span></div>
+    <div class="mt-2 flex items-center gap-3"><div role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct(a, b)}" class="h-2 flex-1 overflow-hidden rounded-full bg-line">
+    <div class="h-full rounded-full bg-done transition-all" style="width:${pct(a, b)}%"></div></div>
+    <span class="w-14 text-right text-2xl font-bold tabular-nums">${pct(a, b)}%</span></div></div>`;
+}
+function card(s) {
+  const st = statusOf(s), d = doneCount(s), n = s.items.length;
+  const ts = tokens();
+  const hits = ts.length ? s.items.filter(it => ts.every(t => itemText(it).includes(t))) : [];
+  const tags = [...new Map(s.items.flatMap(it => it.tags).map(t => [t.label, t])).values()];
+  return `<li><button id="card-${s.id}" data-step="${s.id}" class="block w-full rounded-lg border border-line bg-surface p-4 text-left transition-colors hover:border-accent">
+    <span class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <span class="flex min-w-0 flex-1 basis-60 gap-3"><span class="font-bold tabular-nums text-accent">${s.id}</span><span class="font-semibold">${esc(s.title)}</span></span>
+      ${badge(st)}
+    </span>
+    <span class="mt-3 flex items-center gap-3 text-sm"><span aria-hidden="true" class="flex w-24 gap-1">${s.items.map((_, i) => `<span class="h-1.5 flex-1 rounded-full ${isChecked(s, i) ? 'bg-done' : 'bg-line'}"></span>`).join('')}</span>
+      <span class="tabular-nums ${d === n ? 'font-semibold text-done' : 'text-muted'}">Checklist: ${d}/${n} resolvidos</span></span>
+    ${hits.length
+      ? `<span class="mt-3 block space-y-1.5 border-t border-line pt-3 text-sm">${hits.map(it => `<span class="block">${esc(it.doc)} <span class="text-muted">(${it.tags.map(t => esc(t.label)).join(', ')})</span></span>`).join('')}</span>`
+      : `<span class="mt-3 flex flex-wrap gap-1.5 text-muted">${tags.map(tag).join('')}</span>`}
+  </button></li>`;
+}
+function render() {
+  const focusId = document.activeElement?.id;
+  const complete = steps.filter(s => statusOf(s) === 'concluida').length;
+  const total = steps.reduce((a, s) => a + s.items.length, 0), solved = steps.reduce((a, s) => a + doneCount(s), 0);
+  $('metrics').innerHTML = bar('Micro Partes', complete, steps.length, 'concluídas') + bar('Checklist', solved, total, 'itens resolvidos');
+
+  const nx = steps.find(s => statusOf(s) === 'andamento') || steps.find(s => statusOf(s) !== 'concluida');
+  $('next').innerHTML = nx
+    ? `<button id="nextBtn" data-step="${nx.id}" class="w-full rounded-xl bg-accent p-4 text-left text-onaccent hover:opacity-90">
+        <span class="block text-sm">${statusOf(nx) === 'andamento' ? 'Continuar em' : 'Próximo passo'}</span>
+        <span class="mt-0.5 flex items-center justify-between gap-3 font-semibold"><span>${nx.id} ${esc(nx.title)}</span>${icon('chev')}</span></button>`
+    : `<p class="rounded-xl bg-donebg p-4 font-semibold text-done">Todas as etapas concluídas. Casa regularizada.</p>`;
+
+  $('ruler').innerHTML = DATA.map(p => `<div class="contents sm:block" style="flex:${p.steps.length}">
+      <div class="contents sm:flex sm:gap-1">${p.steps.map(({ id }) => { const s = byId[id], st = statusOf(s);
+        return `<button id="cell-${id}" data-step="${id}" title="${id} ${esc(s.title)}" aria-label="${id} ${esc(s.title)}: ${STATUS[st].label}, ${doneCount(s)} de ${s.items.length} itens" class="relative h-11 flex-1 overflow-hidden rounded border border-line bg-sunken text-xs font-semibold tabular-nums hover:border-accent">
+          <span>${id}</span><span class="absolute inset-x-0 bottom-0 h-1.5 bg-line"><span class="block h-full" style="width:${pct(doneCount(s), s.items.length)}%;background:${STATUS[st].cell}"></span></span></button>`; }).join('')}</div>
+      <p class="mt-1.5 hidden text-xs leading-snug text-muted sm:block">${esc(p.short)}</p></div>`).join('');
+
+  const phases = visiblePhases();
+  $('timeline').innerHTML = phases.length ? `<ol>${phases.map((p, idx) => {
+    const own = steps.filter(s => s.phase === p), shown = own.filter(matches), open = isOpen(p);
+    const c = own.filter(s => statusOf(s) === 'concluida').length, all = c === own.length;
+    const started = own.some(s => statusOf(s) !== 'pendente');
+    const node = all ? 'bg-done border-done text-surface' : started ? 'bg-wipbg border-wip text-wip' : 'bg-surface border-line text-ink';
+    return `<li class="relative pb-5 pl-12 sm:pl-16">
+      ${idx < phases.length - 1 ? `<span aria-hidden="true" class="absolute bottom-0 left-[1.0625rem] top-4 w-0.5 sm:left-[1.3125rem] ${all ? 'bg-done' : 'bg-line'}"></span>` : ''}
+      <span aria-hidden="true" class="absolute left-0 top-3 grid h-9 w-9 place-items-center rounded-full border-2 font-bold sm:h-11 sm:w-11 ${node}">${all ? icon('check') : p.id}</span>
+      <h2><button id="phase-${p.id}" data-phase="${p.id}" aria-expanded="${open}" aria-controls="panel-${p.id}" class="flex w-full items-center gap-3 rounded-lg py-3 text-left">
+        <span class="min-w-0 flex-1"><span class="block text-lg font-bold leading-snug sm:text-xl"><span class="sr-only">Grande Parte ${p.id}: </span>${esc(p.title)}</span>
+        <span class="mt-0.5 block text-sm tabular-nums text-muted">${c} de ${own.length} etapas concluídas · ${own.reduce((a, s) => a + missing(s).length, 0)} itens por resolver</span></span>
+        <span class="chev text-xl text-muted">${icon('chev')}</span></button></h2>
+      <ul id="panel-${p.id}" class="mt-1 space-y-2.5" ${open ? '' : 'hidden'}>${shown.map(card).join('')}</ul></li>`;
+  }).join('')}</ol>` : `<div class="py-16 text-center"><p class="text-lg font-semibold">Nenhuma etapa encontrada</p>
+    <p class="mt-1 text-muted">Tente outro termo, como “Cartório” ou “Banco”, ou remova os filtros.</p>
+    <button id="clearF" class="mt-4 h-11 rounded-lg border border-line bg-surface px-4 font-semibold hover:border-accent">Limpar filtros</button></div>`;
+
+  const n = steps.filter(matches).length;
+  $('count').innerHTML = filtering() ? `${n} de ${steps.length} etapas${phases.length ? ' · <button id="clearF" class="font-semibold text-accent hover:underline">Limpar filtros</button>' : ''}` : `${steps.length} etapas em ${DATA.length} Grandes Partes`;
+  const allOpen = phases.length && phases.every(isOpen);
+  $('toggleAll').textContent = allOpen ? 'Recolher todas' : 'Expandir todas';
+  $('toggleAll').dataset.open = allOpen ? '' : '1';
+  if (focusId && document.activeElement?.id !== focusId && !document.querySelector('dialog[open]')) $(focusId)?.focus({ preventScroll: true });
+}
+
+/* ---------- painel da etapa ---------- */
+let current = null, showMissing = false;
+const drawer = $('drawer');
+function openStep(id) {
+  const s = current = byId[id]; showMissing = false;
+  const at = steps.indexOf(s), prev = steps[at - 1];
+  drawer.innerHTML = `<div class="flex h-full flex-col">
+    <div class="border-b border-line px-5 pb-4 pt-5 sm:px-7">
+      <div class="flex items-start justify-between gap-4">
+        <p class="text-sm text-muted">Grande Parte ${s.phase.id}: ${esc(s.phase.short)}</p>
+        <button data-close aria-label="Fechar painel" class="-mr-2 -mt-2 grid h-11 w-11 shrink-0 place-items-center rounded-lg text-xl text-muted hover:bg-sunken hover:text-ink">${icon('x')}</button>
+      </div>
+      <h2 id="dTitle" tabindex="-1" class="text-xl font-bold leading-snug outline-none sm:text-2xl"><span class="text-accent">${s.id}</span> ${esc(s.title)}</h2>
+    </div>
+    <div id="dBody" class="flex-1 overflow-y-auto px-5 py-5 sm:px-7">
+      <p>${esc(s.desc)}</p>
+      <fieldset class="mt-5"><legend class="mb-2 font-semibold">Status da etapa</legend>
+        <div class="grid grid-cols-[1fr_auto_1fr] gap-1 rounded-lg bg-sunken p-1 text-center text-sm font-semibold">${Object.entries(STATUS).map(([k, v]) =>
+          `<label class="cursor-pointer"><input type="radio" name="st" value="${k}" class="peer sr-only"><span class="block whitespace-nowrap rounded-md px-2 py-2.5 sm:px-8 text-muted peer-checked:bg-accent peer-checked:text-onaccent peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">${v.label}</span></label>`).join('')}</div>
+      </fieldset>
+      <div id="dAlert" role="alert"></div>
+      <div class="mt-6 flex items-baseline justify-between gap-3"><h3 class="font-semibold">Checklist antes de avançar</h3><span id="dCount" class="text-sm tabular-nums text-muted"></span></div>
+      <ul class="mt-2 space-y-2.5">${s.items.map((it, i) => `<li class="rounded-lg border border-line has-[:checked]:bg-sunken">
+        <label class="flex cursor-pointer gap-3 p-4 pb-3"><input type="checkbox" id="chk-${i}" data-i="${i}" class="mt-0.5 h-5 w-5 shrink-0" ${isChecked(s, i) ? 'checked' : ''}><span class="font-semibold leading-snug">${esc(it.doc)}</span></label>
+        <div class="pb-4 pl-12 pr-4 text-sm"><p class="flex items-center gap-1.5 font-semibold text-muted">${icon('pin')}Onde resolver:</p>
+          <div class="mt-1.5 flex flex-wrap gap-1.5">${it.tags.map(tag).join('')}</div>
+          <p class="mt-2 leading-relaxed text-muted [overflow-wrap:anywhere]">${rich(it.where)}</p></div></li>`).join('')}</ul>
+      <label for="notes" class="mb-2 mt-6 block font-semibold">Anotações</label>
+      <textarea id="notes" rows="4" placeholder="Protocolos, contatos, valores, prazos…" class="w-full rounded-lg border border-line bg-sunken p-3 placeholder:text-muted">${esc(state.notes[s.id] || '')}</textarea>
+      <p class="mt-1 text-sm text-muted">Salvo automaticamente neste navegador.</p>
+    </div>
+    <div class="flex items-center justify-between gap-2 border-t border-line px-5 py-3 sm:px-7">
+      ${prev ? `<button data-go="${prev.id}" class="h-11 rounded-lg px-3 font-semibold text-muted hover:text-ink">Voltar à ${prev.id}</button>` : '<span></span>'}
+      <span id="dNext" class="flex gap-2"></span>
+    </div></div>`;
+  updateDrawer();
+  if (!drawer.open) drawer.showModal();
+  $('dTitle').focus();
+}
+function updateDrawer() {
+  const s = current, miss = missing(s), st = statusOf(s), next = steps[steps.indexOf(s) + 1];
+  drawer.querySelectorAll('[name=st]').forEach(r => r.checked = r.value === st);
+  $('dCount').textContent = `${doneCount(s)}/${s.items.length} resolvidos`;
+  if (!miss.length) showMissing = false;
+  $('dAlert').innerHTML = showMissing ? `<div class="mt-4 rounded-lg bg-alertbg p-4 text-sm text-alert"><p class="font-bold">Ainda não dá para concluir a etapa ${s.id}</p>
+    <p class="mt-1">${miss.length === 1 ? 'Falta resolver 1 item' : `Faltam resolver ${miss.length} itens`} antes de avançar:</p>
+    <ul class="mt-2 space-y-1.5">${miss.map(m => `<li><button data-jump="${m.i}" class="text-left font-semibold underline underline-offset-2">${esc(m.doc)}</button></li>`).join('')}</ul></div>` : '';
+  const main = 'h-11 rounded-lg bg-accent px-4 font-semibold text-onaccent hover:opacity-90';
+  $('dNext').innerHTML = st === 'concluida'
+    ? (next ? `<button data-go="${next.id}" class="${main}">Avançar para ${next.id}</button>` : `<button data-close class="${main}">Fechar</button>`)
+    : `${next ? `<button data-go="${next.id}" class="h-11 rounded-lg px-3 font-semibold text-muted hover:text-ink">Ver ${next.id}</button>` : ''}<button data-finish class="${main}">Concluir etapa</button>`;
+}
+function setStatus(st) {
+  if (st === 'concluida' && missing(current).length) {
+    showMissing = true; updateDrawer();
+    $('dAlert').scrollIntoView({ block: 'center' });
+    return;
+  }
+  showMissing = false;
+  state.status[current.id] = st; save(); updateDrawer(); render();
+  if (st === 'concluida') toast(`Etapa ${current.id} concluída.`);
+}
+drawer.addEventListener('change', e => {
+  if (e.target.name === 'st') return setStatus(e.target.value);
+  if (e.target.dataset.i === undefined) return;
+  const k = `${current.id}-${e.target.dataset.i}`;
+  if (e.target.checked) state.checks[k] = true; else delete state.checks[k];
+  const st = statusOf(current);
+  if (e.target.checked && st === 'pendente') state.status[current.id] = 'andamento';
+  if (!e.target.checked && st === 'concluida') { state.status[current.id] = 'andamento'; toast(`Etapa ${current.id} voltou para Em Andamento.`); }
+  save(); updateDrawer(); render();
+});
+drawer.addEventListener('input', e => { if (e.target.id === 'notes') { state.notes[current.id] = e.target.value; save(); } });
+drawer.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (b?.dataset.go) openStep(b.dataset.go);
+  else if (b?.dataset.finish !== undefined) { setStatus('concluida'); $('dNext').querySelector('button:last-child')?.focus({ preventScroll: true }); }
+  else if (b?.dataset.jump) { const c = $(`chk-${b.dataset.jump}`); c.scrollIntoView({ block: 'center' }); c.focus({ preventScroll: true }); }
+});
+drawer.addEventListener('close', () => { const id = current?.id; current = null; $(`card-${id}`)?.focus({ preventScroll: true }); });
+document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => {
+  if (e.target.closest('[data-close]')) return d.close();
+  if (e.target !== d) return;
+  const r = d.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
+}));
+
+/* ---------- controles ---------- */
+function clearFilters() { Object.assign(filter, { q: '', phase: '', status: '' }); $('q').value = $('fPhase').value = $('fStatus').value = ''; render(); $('q').focus({ preventScroll: true }); }
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.step) openStep(b.dataset.step);
+  else if (b.dataset.phase) { const p = DATA.find(x => x.id === +b.dataset.phase); setOpen(p, !isOpen(p)); render(); }
+  else if (b.id === 'clearF') clearFilters();
+});
+$('fPhase').innerHTML = '<option value="">Todas as partes</option>' + DATA.map(p => `<option value="${p.id}">${p.id}. ${esc(p.short)}</option>`).join('');
+const onFilter = (id, key, ev) => $(id).addEventListener(ev, e => { filter[key] = e.target.value; closedInFilter = new Set(); render(); });
+onFilter('q', 'q', 'input'); onFilter('fPhase', 'phase', 'change'); onFilter('fStatus', 'status', 'change');
+$('toggleAll').onclick = e => { const o = !!e.currentTarget.dataset.open; visiblePhases().forEach(p => setOpen(p, o)); render(); };
+
+/* ---------- tema ---------- */
+const root = document.documentElement;
+const themeLabel = () => { $('btnTheme').textContent = root.dataset.theme === 'dark' ? 'Tema branco' : 'Tema escuro'; };
+$('btnTheme').onclick = () => {
+  const dark = root.dataset.theme !== 'dark';
+  if (dark) root.dataset.theme = 'dark'; else delete root.dataset.theme;
+  try { localStorage.setItem('roadmap-construcao-tema', dark ? 'dark' : 'light'); } catch {}
+  themeLabel();
+};
+themeLabel();
+
+/* ---------- exportação ---------- */
+function report(md) {
+  const total = steps.reduce((a, s) => a + s.items.length, 0), solved = steps.reduce((a, s) => a + doneCount(s), 0);
+  const c = steps.filter(s => statusOf(s) === 'concluida').length, b = t => md ? `**${t}**` : t;
+  const out = [`${md ? '# ' : ''}Roadmap da obra: do terreno ao Habite-se`, '', `Gerado em ${new Date().toLocaleString('pt-BR')}`, '',
+    `- Micro Partes concluídas: ${c}/${steps.length} (${pct(c, steps.length)}%)`, `- Itens do checklist resolvidos: ${solved}/${total} (${pct(solved, total)}%)`];
+  for (const p of DATA) {
+    out.push('', `${md ? '## ' : ''}GRANDE PARTE ${p.id}: ${p.title}`);
+    for (const { id } of p.steps) {
+      const s = byId[id];
+      out.push('', `${md ? '### ' : ''}${id} ${s.title}`, '', `Status: ${b(STATUS[statusOf(s)].label)} | Checklist: ${doneCount(s)}/${s.items.length} resolvidos`, '');
+      s.items.forEach((it, i) => out.push(`- [${isChecked(s, i) ? 'x' : ' '}] ${b(it.doc)}`, `  - Onde resolver: ${md ? it.where : plain(it.where)}`));
+      const note = (state.notes[id] || '').trim();
+      if (note) out.push('', 'Anotações:', '', ...note.split('\n').map(l => (md ? '> ' : '  ') + l));
+    }
+  }
+  return out.join('\n') + '\n';
+}
+const fmt = () => document.querySelector('[name=fmt]:checked').value;
+const fillExport = () => { $('eText').value = report(fmt() === 'md'); $('eText').scrollTop = 0; };
+$('btnExport').onclick = () => { fillExport(); $('exportDlg').showModal(); };
+document.querySelectorAll('[name=fmt]').forEach(r => r.onchange = fillExport);
+$('eCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('eText').value); toast('Relatório copiado.'); }
+  catch { $('eText').select(); toast(document.execCommand('copy') ? 'Relatório copiado.' : 'Não foi possível copiar. Selecione o texto e copie manualmente.'); }
+};
+$('eSave').onclick = () => {
+  const d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([$('eText').value], { type: 'text/plain;charset=utf-8' }));
+  a.download = `roadmap-obra-${day}.${fmt()}`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('btnReset').onclick = () => $('resetDlg').showModal();
+$('rOk').onclick = () => { state = blank(); save(); $('resetDlg').close(); render(); toast('Dados apagados.'); };
+// Mantém abas abertas em sincronia.
+addEventListener('storage', e => { if (e.key === KEY || e.key === null) { state = load(); render(); if (current) openStep(current.id); } });
+
+render();
+</script>
+</body>
+</html>
